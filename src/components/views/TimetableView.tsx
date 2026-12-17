@@ -1,9 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, Edit3, Play, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { CalendarDays, Clock, Edit3, Play, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
 import { useFocusForge } from '../../hooks/useFocusForgeStore';
+import {
+  GATE_PARALLEL_ROADMAP,
+  IMMEDIATE_SEVEN_DAY_PLAN,
+  OFFICE_FREE_TIME_PRESETS,
+} from '../../data/bhelSyllabus';
 import { DayOfWeek, StudyCategory, TimetableSlot, TimetableSlotCategory } from '../../types';
 import {
   formatHHMM12Hour,
+  getISTDateString,
   getISTDayOfWeek,
   getISTTimeParts,
   parseHHMMToMinutes,
@@ -47,22 +53,71 @@ export const TimetableView: React.FC = () => {
     gateSubjects,
     gateTopics,
     roboticsSkills,
+    bhelTopics,
     saveTimetableSlot,
     saveTimetableSlotsBulk,
     deleteTimetableSlot,
     resetTimetableToDefault,
     launchStartStudyWith,
+    recordStudySession,
     pushToast,
   } = useFocusForge();
 
   const istToday = getISTDayOfWeek(now);
+  const todayIST = getISTDateString(now);
   const istMinutes = getISTTimeParts(now).minutesSinceMidnight;
 
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>(istToday);
   const [editingSlot, setEditingSlot] = useState<TimetableSlot | null>(null);
   const [applyToWorkdays, setApplyToWorkdays] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [showSevenDayPlan, setShowSevenDayPlan] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Auto-advancing current active topics (advances automatically when you confirm completion!)
+  const nextBhelTopic = useMemo(
+    () =>
+      bhelTopics.find((t) => t.status === 'in-progress') ??
+      bhelTopics.find((t) => t.status === 'not-started') ??
+      bhelTopics[0],
+    [bhelTopics]
+  );
+
+  const nextGateTopic = useMemo(() => {
+    for (const item of GATE_PARALLEL_ROADMAP) {
+      const found = gateTopics.find((t) => t.id === item.gateTopicId && t.status !== 'completed');
+      if (found) return found;
+    }
+    return gateTopics.find((t) => t.status !== 'completed') ?? gateTopics[0];
+  }, [gateTopics]);
+
+  const handleQuickOfficeSession = async (minutes: number, activity: string) => {
+    if (!nextBhelTopic) return;
+    await recordStudySession({
+      id: generateId('sess'),
+      sessionInstanceId: generateId('office'),
+      category: 'BHEL Mechanical',
+      subjectId: `bhel-${nextBhelTopic.phaseId}`,
+      subjectName: `BHEL · ${nextBhelTopic.subjectArea}`,
+      topicId: nextBhelTopic.id,
+      topicName: `${nextBhelTopic.topicNumber} ${nextBhelTopic.title}`,
+      objective: `Office free-time (${minutes}m): ${activity}`,
+      timerMode: 'custom',
+      plannedMinutes: minutes,
+      actualMinutes: minutes,
+      actualSeconds: minutes * 60,
+      startedAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+      endedAt: new Date().toISOString(),
+      dateIST: todayIST,
+      completedFull: true,
+      markedTopicCompleted: false,
+    });
+    pushToast(
+      `Logged ${minutes}m Office Prep`,
+      `Credited toward today's target on Topic ${nextBhelTopic.topicNumber}.`,
+      'success'
+    );
+  };
 
   const daySlots = useMemo(() => {
     return timetable
@@ -197,6 +252,81 @@ export const TimetableView: React.FC = () => {
         </div>
       </div>
 
+      {/* Auto-Advancing Topic Queue & Office Free-Time Launcher */}
+      <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              Auto-Advancing Daily Queue (Updates After Each Completed Topic)
+            </span>
+            <div className="flex flex-wrap gap-x-6 gap-y-1 mt-1.5 text-xs">
+              <span>
+                <strong>BHEL Next:</strong>{' '}
+                <span className="text-amber-600 dark:text-amber-300 font-bold">
+                  {nextBhelTopic ? `${nextBhelTopic.topicNumber} ${nextBhelTopic.title}` : 'All complete!'}
+                </span>
+              </span>
+              <span>
+                <strong>GATE Next:</strong>{' '}
+                <span className="text-blue-600 dark:text-blue-300 font-bold">
+                  {nextGateTopic ? nextGateTopic.title : 'All complete!'}
+                </span>
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowSevenDayPlan((v) => !v)}
+            className="px-3 py-1.5 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+          >
+            {showSevenDayPlan ? 'Hide 7-Day Plan' : 'View Dec 17–23 Plan'}
+          </button>
+        </div>
+
+        {/* Office Free-Time Quick Session Bar */}
+        <div className="pt-3 border-t border-emerald-500/20">
+          <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 mb-2">
+            <Clock className="w-3.5 h-3.5 text-blue-500" />
+            Office Free-Time Quick Log (Counts toward daily target &amp; avoids repeating tonight):
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {OFFICE_FREE_TIME_PRESETS.map((p) => (
+              <button
+                key={p.minutes}
+                type="button"
+                onClick={() => handleQuickOfficeSession(p.minutes, p.activity)}
+                title={p.activity}
+                className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-semibold transition"
+              >
+                +{p.label} · {p.activity}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {showSevenDayPlan && (
+          <div className="pt-3 border-t border-emerald-500/20 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+            {IMMEDIATE_SEVEN_DAY_PLAN.map((d) => (
+              <div
+                key={d.day}
+                className="p-3 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-1"
+              >
+                <p className="font-bold text-blue-600 dark:text-blue-400">{d.day}</p>
+                <p><strong>BHEL:</strong> {d.bhel}</p>
+                <p><strong>GATE:</strong> {d.gate}</p>
+                <p className="text-slate-500 dark:text-slate-400">
+                  <strong>Non-Tech:</strong> {d.reasoning} · {d.english} · {d.gk}
+                </p>
+                <p className="text-emerald-600 dark:text-emerald-400">
+                  <strong>PYQs/Mock:</strong> {d.pyqs}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Day Tabs */}
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {DAYS.map((day) => {
@@ -279,10 +409,22 @@ export const TimetableView: React.FC = () => {
                       {slot.title}
                     </h4>
                   </div>
-                  {(assignedSubject || slot.notes) && (
+                  {(assignedSubject || slot.notes || slot.category === 'BHEL' || slot.category === 'GATE') && (
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      {assignedSubject ? <span className="font-semibold text-blue-600 dark:text-blue-400">{assignedSubject}</span> : null}
-                      {assignedSubject && slot.notes ? ' · ' : ''}
+                      {slot.category === 'BHEL' && !slot.topicId && nextBhelTopic ? (
+                        <span className="font-semibold text-amber-600 dark:text-amber-300">
+                          Active: Topic {nextBhelTopic.topicNumber} – {nextBhelTopic.title}
+                        </span>
+                      ) : slot.category === 'GATE' && !slot.topicId && nextGateTopic ? (
+                        <span className="font-semibold text-blue-600 dark:text-blue-400">
+                          Active: {nextGateTopic.title}
+                        </span>
+                      ) : assignedSubject ? (
+                        <span className="font-semibold text-blue-600 dark:text-blue-400">
+                          {assignedSubject}
+                        </span>
+                      ) : null}
+                      {(assignedSubject || ((slot.category === 'BHEL' || slot.category === 'GATE') && !slot.topicId)) && slot.notes ? ' · ' : ''}
                       {slot.notes}
                     </p>
                   )}
@@ -307,22 +449,27 @@ export const TimetableView: React.FC = () => {
                         subjectId:
                           slot.subjectId ??
                           (cat === 'BHEL Mechanical'
-                            ? 'bhel-phase-1'
+                            ? `bhel-${nextBhelTopic?.phaseId ?? 'phase-1'}`
                             : cat === 'Non-Tech'
                               ? 'nt-reasoning'
                               : cat === 'GATE'
-                                ? 'gate-robotics'
+                                ? nextGateTopic?.subjectId ?? 'gate-math'
                                 : 'skill-ros2'),
                         topicId:
                           slot.topicId ??
                           (cat === 'BHEL Mechanical'
-                            ? 'bhel-4-1-stress-types'
+                            ? nextBhelTopic?.id ?? 'bhel-4-1-stress-types'
                             : cat === 'Non-Tech'
                               ? 'nt-reasoning'
                               : cat === 'GATE'
-                                ? 'robo-classification-kinematics'
+                                ? nextGateTopic?.id ?? 'math-linear-algebra'
                                 : 'ros2-b1'),
-                        objective: slot.title,
+                        objective:
+                          cat === 'BHEL Mechanical' && nextBhelTopic
+                            ? `${slot.title}: Topic ${nextBhelTopic.topicNumber} – ${nextBhelTopic.title}`
+                            : cat === 'GATE' && nextGateTopic
+                              ? `${slot.title}: ${nextGateTopic.title}`
+                              : slot.title,
                       });
                     }}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold"

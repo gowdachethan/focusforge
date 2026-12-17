@@ -25,7 +25,7 @@ import { INITIAL_QUESTION_BANK } from '../data/questionBankSeed';
 import { buildInitialTimetable, DEFAULT_USER_SETTINGS } from './seedData';
 
 const DB_NAME = 'focusforge_gate_2027_db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export const STORE_NAMES = [
   'settings',
@@ -222,14 +222,14 @@ export async function initializeAndLoadDatabase(): Promise<HydratedDatabaseState
   ]);
 
   let finalSettings = settingsArr[0];
-  let upgradedPlanToV2 = false;
+  let upgradedPlan = false;
   if (!finalSettings) {
     finalSettings = DEFAULT_USER_SETTINGS;
     await putInStore('settings', finalSettings);
-  } else if ((finalSettings.planVersion ?? 1) < 2) {
+  } else if ((finalSettings.planVersion ?? 1) < 3) {
     finalSettings = {
       ...finalSettings,
-      planVersion: 2,
+      planVersion: 3,
       bhelAllocationTargetPercent: DEFAULT_USER_SETTINGS.bhelAllocationTargetPercent,
       gateAllocationTargetPercent: DEFAULT_USER_SETTINGS.gateAllocationTargetPercent,
       skillsAllocationTargetPercent: DEFAULT_USER_SETTINGS.skillsAllocationTargetPercent,
@@ -238,11 +238,11 @@ export async function initializeAndLoadDatabase(): Promise<HydratedDatabaseState
       bhelExamTargetDateIST: DEFAULT_USER_SETTINGS.bhelExamTargetDateIST,
     };
     await putInStore('settings', finalSettings);
-    upgradedPlanToV2 = true;
+    upgradedPlan = true;
   }
 
   let finalTimetable = timetable;
-  if (finalTimetable.length === 0 || upgradedPlanToV2) {
+  if (finalTimetable.length === 0 || upgradedPlan) {
     finalTimetable = buildInitialTimetable();
     await replaceStoreContents('timetable', finalTimetable);
   }
@@ -269,6 +269,25 @@ export async function initializeAndLoadDatabase(): Promise<HydratedDatabaseState
   if (finalBhelTopics.length === 0) {
     finalBhelTopics = INITIAL_BHEL_TOPICS;
     await putManyInStore('bhelTopics', finalBhelTopics);
+  } else if (upgradedPlan) {
+    const existingMap = new Map(finalBhelTopics.map((t) => [t.id, t]));
+    finalBhelTopics = INITIAL_BHEL_TOPICS.map((seed) => {
+      const prev = existingMap.get(seed.id);
+      if (!prev) return seed;
+      return {
+        ...seed,
+        status: prev.status,
+        scoreCorrect: prev.scoreCorrect ?? seed.scoreCorrect,
+        scoreTotal: prev.scoreTotal ?? seed.scoreTotal,
+        scoreNote: prev.scoreNote ?? seed.scoreNote,
+        conceptNotes: prev.conceptNotes || seed.conceptNotes,
+        formulaNotes: prev.formulaNotes || seed.formulaNotes,
+        studyMinutes: prev.studyMinutes,
+        confirmedByUser: prev.confirmedByUser,
+        completedAt: prev.completedAt,
+      };
+    });
+    await replaceStoreContents('bhelTopics', finalBhelTopics);
   }
 
   let finalNonTechTopics = nonTechTopics;

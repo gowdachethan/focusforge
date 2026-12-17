@@ -18,6 +18,7 @@ import {
   BHEL_PENDING_PREP_SEED,
   BHEL_PHASES,
   BHEL_WEAK_CONCEPTS_SEED,
+  GATE_PARALLEL_ROADMAP,
   TOPIC_4_1_MENTOR_GUIDE,
   TRUSTED_STUDY_RESOURCES,
 } from '../../data/bhelSyllabus';
@@ -110,6 +111,9 @@ export const BhelMechanicalView: React.FC = () => {
             <p className="text-xs text-slate-600 dark:text-slate-400">
               Current Focus: <strong className="text-emerald-600 dark:text-emerald-400">Topic 4.1 – Stress and its types</strong> · Common BHEL &amp; GATE topics are linked to avoid duplication.
             </p>
+            <p className="text-[11px] text-amber-600 dark:text-amber-300 font-medium">
+              Note: BHEL ET Mechanical degree eligibility clarification (B.E. Robotics &amp; AI + Diploma Mech) is pending official verification.
+            </p>
           </div>
 
           <div className="flex items-center gap-5">
@@ -155,6 +159,23 @@ export const BhelMechanicalView: React.FC = () => {
                 <li key={p}>{p}</li>
               ))}
             </ul>
+          </div>
+        </div>
+        {/* GATE 2027 RA Parallel Schedule Strip */}
+        <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 mb-2">
+            GATE 2027 RA Parallel Schedule (7:30–8:00 AM Mon–Sat · 10:00–11:00 AM Sun)
+          </p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {GATE_PARALLEL_ROADMAP.map((item) => (
+              <div
+                key={item.dates}
+                className="shrink-0 px-3 py-2 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-xs"
+              >
+                <p className="text-[10px] font-mono font-bold text-blue-500">{item.dates}</p>
+                <p className="font-semibold text-slate-800 dark:text-slate-200">{item.topic}</p>
+              </div>
+            ))}
           </div>
         </div>
       </div>
