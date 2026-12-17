@@ -57,16 +57,51 @@ export const BhelMechanicalView: React.FC = () => {
 
     let confirmedCorrect = 0;
     let confirmedTotal = 0;
+    let firstCorrect = 0;
+    let firstTotal = 0;
+    let allCorrect = 0;
+    let allTotal = 0;
+
     for (const t of bhelTopics) {
       if (t.scoreCorrect !== undefined && t.scoreTotal !== undefined && t.scoreTotal > 0) {
         confirmedCorrect += t.scoreCorrect;
         confirmedTotal += t.scoreTotal;
       }
+      const fCor = t.firstAttemptCorrect ?? t.scoreCorrect;
+      const fTot = t.firstAttemptTotal ?? t.scoreTotal;
+      if (fCor !== undefined && fTot !== undefined && fTot > 0) {
+        firstCorrect += fCor;
+        firstTotal += fTot;
+        allCorrect += fCor;
+        allTotal += fTot;
+      }
+      if (t.extraAttemptsCorrect !== undefined && t.extraAttemptsTotal !== undefined && t.extraAttemptsTotal > 0) {
+        allCorrect += t.extraAttemptsCorrect;
+        allTotal += t.extraAttemptsTotal;
+      }
     }
+
     const accuracy =
       confirmedTotal > 0 ? Number(((confirmedCorrect / confirmedTotal) * 100).toFixed(2)) : 0;
+    const firstAccuracy =
+      firstTotal > 0 ? Number(((firstCorrect / firstTotal) * 100).toFixed(2)) : 0;
+    const allAccuracy =
+      allTotal > 0 ? Number(((allCorrect / allTotal) * 100).toFixed(2)) : 0;
 
-    return { completed, total, pct, confirmedCorrect, confirmedTotal, accuracy };
+    return {
+      completed,
+      total,
+      pct,
+      confirmedCorrect,
+      confirmedTotal,
+      accuracy,
+      firstCorrect,
+      firstTotal,
+      firstAccuracy,
+      allCorrect,
+      allTotal,
+      allAccuracy,
+    };
   }, [bhelTopics]);
 
   const activePhaseMeta = BHEL_PHASES.find((p) => p.id === selectedPhase) ?? BHEL_PHASES[0];
@@ -117,13 +152,18 @@ export const BhelMechanicalView: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-5">
-            <div className="text-right">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Confirmed Practice Score</p>
+            <div className="text-right space-y-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Latest Practice Score (Original MCQs)
+              </p>
               <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
                 {overallStats.confirmedCorrect}/{overallStats.confirmedTotal} ({overallStats.accuracy}%)
               </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                1st-Attempt: <strong>{overallStats.firstCorrect}/{overallStats.firstTotal} ({overallStats.firstAccuracy}%)</strong> · All Attempts: <strong>{overallStats.allCorrect}/{overallStats.allTotal} ({overallStats.allAccuracy}%)</strong>
+              </p>
               <p className="text-[11px] text-slate-500">
-                {overallStats.completed}/{overallStats.total} topics confirmed
+                {overallStats.completed}/{overallStats.total} topics confirmed (target ≥ 90%)
               </p>
             </div>
             <CircularProgress

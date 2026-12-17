@@ -2,7 +2,7 @@ import { DayOfWeek, TimetableSlot, UserSettings } from '../types';
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   id: 'user-settings',
-  planVersion: 3,
+  planVersion: 4,
   theme: 'dark',
   focusModeDefault: false,
   soundEnabled: true,

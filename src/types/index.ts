@@ -334,7 +334,11 @@ export interface BhelTopic {
   status: TopicLearningStatus;
   scoreCorrect?: number;
   scoreTotal?: number;
-  scoreNote?: string; // e.g., '5/5', '7/8', 'Score unconfirmed', 'Next topic'
+  firstAttemptCorrect?: number;
+  firstAttemptTotal?: number;
+  extraAttemptsCorrect?: number;
+  extraAttemptsTotal?: number;
+  scoreNote?: string; // e.g., '5/5', '7/8', 'Next topic'
   overlapsGateSection?: string; // e.g., 'Part B2 · B2.1 Mechanics of Materials'
   isWeakConcept?: boolean;
   formulaNotes: string;

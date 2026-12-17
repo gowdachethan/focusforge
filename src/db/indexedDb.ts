@@ -25,7 +25,7 @@ import { INITIAL_QUESTION_BANK } from '../data/questionBankSeed';
 import { buildInitialTimetable, DEFAULT_USER_SETTINGS } from './seedData';
 
 const DB_NAME = 'focusforge_gate_2027_db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export const STORE_NAMES = [
   'settings',
@@ -226,10 +226,10 @@ export async function initializeAndLoadDatabase(): Promise<HydratedDatabaseState
   if (!finalSettings) {
     finalSettings = DEFAULT_USER_SETTINGS;
     await putInStore('settings', finalSettings);
-  } else if ((finalSettings.planVersion ?? 1) < 3) {
+  } else if ((finalSettings.planVersion ?? 1) < 4) {
     finalSettings = {
       ...finalSettings,
-      planVersion: 3,
+      planVersion: 4,
       bhelAllocationTargetPercent: DEFAULT_USER_SETTINGS.bhelAllocationTargetPercent,
       gateAllocationTargetPercent: DEFAULT_USER_SETTINGS.gateAllocationTargetPercent,
       skillsAllocationTargetPercent: DEFAULT_USER_SETTINGS.skillsAllocationTargetPercent,
@@ -277,10 +277,14 @@ export async function initializeAndLoadDatabase(): Promise<HydratedDatabaseState
       return {
         ...seed,
         status: prev.status,
-        scoreCorrect: prev.scoreCorrect ?? seed.scoreCorrect,
-        scoreTotal: prev.scoreTotal ?? seed.scoreTotal,
-        scoreNote: prev.scoreNote ?? seed.scoreNote,
-        conceptNotes: prev.conceptNotes || seed.conceptNotes,
+        scoreCorrect: seed.id === 'bhel-3-1-equilibrium-fbd' ? seed.scoreCorrect : (prev.scoreCorrect ?? seed.scoreCorrect),
+        scoreTotal: seed.id === 'bhel-3-1-equilibrium-fbd' ? seed.scoreTotal : (prev.scoreTotal ?? seed.scoreTotal),
+        firstAttemptCorrect: seed.firstAttemptCorrect ?? prev.firstAttemptCorrect,
+        firstAttemptTotal: seed.firstAttemptTotal ?? prev.firstAttemptTotal,
+        extraAttemptsCorrect: seed.extraAttemptsCorrect ?? prev.extraAttemptsCorrect,
+        extraAttemptsTotal: seed.extraAttemptsTotal ?? prev.extraAttemptsTotal,
+        scoreNote: seed.id === 'bhel-3-1-equilibrium-fbd' ? seed.scoreNote : (prev.scoreNote ?? seed.scoreNote),
+        conceptNotes: seed.id === 'bhel-3-1-equilibrium-fbd' ? seed.conceptNotes : (prev.conceptNotes || seed.conceptNotes),
         formulaNotes: prev.formulaNotes || seed.formulaNotes,
         studyMinutes: prev.studyMinutes,
         confirmedByUser: prev.confirmedByUser,
