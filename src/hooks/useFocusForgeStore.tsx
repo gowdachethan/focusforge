@@ -2,12 +2,14 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   AchievementUnlock,
   ActiveTimerState,
+  BhelTopic,
   DailyReflection,
   FocusForgeBackupPayload,
   GateSubject,
   GateTopic,
   MissedRecoveryEntry,
   NavSectionId,
+  NonTechTopic,
   QuestionItem,
   RevisionItem,
   RoboticsSkill,
@@ -68,6 +70,8 @@ interface FocusForgeContextValue {
   gateSubjects: GateSubject[];
   gateTopics: GateTopic[];
   roboticsSkills: RoboticsSkill[];
+  bhelTopics: BhelTopic[];
+  nonTechTopics: NonTechTopic[];
   studySessions: StudySessionRecord[];
   questions: QuestionItem[];
   testAttempts: TestAttemptRecord[];
@@ -100,6 +104,9 @@ interface FocusForgeContextValue {
   toggleGateSubtopic: (topicId: string, subtopicId: string) => Promise<void>;
   markTopicStatus: (topicId: string, status: TopicLearningStatus) => Promise<void>;
   updateRoboticsSkill: (skillId: string, patch: Partial<RoboticsSkill>) => Promise<void>;
+  updateBhelTopic: (topicId: string, patch: Partial<BhelTopic>) => Promise<void>;
+  confirmBhelTopicCompleted: (topicId: string, scoreCorrect?: number, scoreTotal?: number) => Promise<void>;
+  updateNonTechTopic: (topicId: string, patch: Partial<NonTechTopic>) => Promise<void>;
   recordStudySession: (session: StudySessionRecord) => Promise<boolean>;
   addQuestion: (question: QuestionItem) => Promise<void>;
   importQuestions: (questions: QuestionItem[]) => Promise<number>;
@@ -138,6 +145,8 @@ export const FocusForgeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [gateSubjects, setGateSubjects] = useState<GateSubject[]>([]);
   const [gateTopics, setGateTopics] = useState<GateTopic[]>([]);
   const [roboticsSkills, setRoboticsSkills] = useState<RoboticsSkill[]>([]);
+  const [bhelTopics, setBhelTopics] = useState<BhelTopic[]>([]);
+  const [nonTechTopics, setNonTechTopics] = useState<NonTechTopic[]>([]);
   const [studySessions, setStudySessions] = useState<StudySessionRecord[]>([]);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [testAttempts, setTestAttempts] = useState<TestAttemptRecord[]>([]);
@@ -175,6 +184,8 @@ export const FocusForgeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setGateSubjects(hydrated.gateSubjects);
     setGateTopics(hydrated.gateTopics);
     setRoboticsSkills(hydrated.roboticsSkills);
+    setBhelTopics(hydrated.bhelTopics);
+    setNonTechTopics(hydrated.nonTechTopics);
     setStudySessions(hydrated.studySessions);
     setQuestions(hydrated.questions);
     setTestAttempts(hydrated.testAttempts);
@@ -234,11 +245,12 @@ export const FocusForgeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         gateSubjects,
         gateTopics,
         roboticsSkills,
+        bhelTopics,
         revisions,
         settings,
         todayIST: getISTDateString(now),
       }),
-    [analytics, gateSubjects, gateTopics, roboticsSkills, revisions, settings, now]
+    [analytics, gateSubjects, gateTopics, roboticsSkills, bhelTopics, revisions, settings, now]
   );
 
   // Check and unlock positive achievement badges based on real state
@@ -450,6 +462,75 @@ export const FocusForgeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setRoboticsSkills((prev) => prev.map((s) => (s.id === skillId ? updated : s)));
   }, [roboticsSkills]);
 
+  const updateBhelTopic = useCallback(async (topicId: string, patch: Partial<BhelTopic>) => {
+    const existing = bhelTopics.find((t) => t.id === topicId);
+    if (!existing) return;
+    const updated = { ...existing, ...patch };
+    await putInStore('bhelTopics', updated);
+    setBhelTopics((prev) => prev.map((t) => (t.id === topicId ? updated : t)));
+  }, [bhelTopics]);
+
+  const confirmBhelTopicCompleted = useCallback(
+    async (topicId: string, scoreCorrect?: number, scoreTotal?: number) => {
+      const existing = bhelTopics.find((t) => t.id === topicId);
+      if (!existing) return;
+      const nowIso = new Date().toISOString();
+      const scoreNote =
+        scoreCorrect !== undefined && scoreTotal !== undefined && scoreTotal > 0
+          ? `${scoreCorrect}/${scoreTotal}`
+          : existing.scoreNote === 'Pending' || existing.scoreNote === 'Next topic · Pending'
+            ? 'Completed (Confirmed)'
+            : existing.scoreNote;
+      const updated: BhelTopic = {
+        ...existing,
+        status: 'completed',
+        confirmedByUser: true,
+        completedAt: nowIso,
+        scoreCorrect: scoreCorrect ?? existing.scoreCorrect,
+        scoreTotal: scoreTotal ?? existing.scoreTotal,
+        scoreNote,
+      };
+      await putInStore('bhelTopics', updated);
+      setBhelTopics((prev) => prev.map((t) => (t.id === topicId ? updated : t)));
+
+      const todayIST = getISTDateString();
+      const intervals = settings.spacedRepetitionIntervals.length
+        ? settings.spacedRepetitionIntervals
+        : [1, 3, 7, 14, 30];
+      const rev: RevisionItem = {
+        id: `rev-${updated.id}`,
+        topicId: updated.id,
+        subjectId: `bhel-${updated.phaseId}`,
+        subjectName: `BHEL · ${updated.subjectArea}`,
+        topicTitle: `${updated.topicNumber} ${updated.title}`,
+        category: 'BHEL Mechanical',
+        completedDateIST: todayIST,
+        intervals,
+        currentStepIndex: 0,
+        nextDueDateIST: addDaysToISTDateString(todayIST, intervals[0] ?? 1),
+        revisionCount: 0,
+        needsRetest: false,
+        status: 'active',
+      };
+      await putInStore('revisions', rev);
+      setRevisions((prev) => (prev.some((r) => r.id === rev.id) ? prev : [...prev, rev]));
+      pushToast(
+        'BHEL Topic Confirmed Complete',
+        `"${updated.topicNumber} ${updated.title}" marked complete & scheduled for spaced repetition.`,
+        'success'
+      );
+    },
+    [bhelTopics, settings.spacedRepetitionIntervals, pushToast]
+  );
+
+  const updateNonTechTopic = useCallback(async (topicId: string, patch: Partial<NonTechTopic>) => {
+    const existing = nonTechTopics.find((n) => n.id === topicId);
+    if (!existing) return;
+    const updated = { ...existing, ...patch };
+    await putInStore('nonTechTopics', updated);
+    setNonTechTopics((prev) => prev.map((n) => (n.id === topicId ? updated : n)));
+  }, [nonTechTopics]);
+
   const recordStudySession = useCallback(
     async (session: StudySessionRecord): Promise<boolean> => {
       // Prevent duplicate session records by checking both id and sessionInstanceId
@@ -485,6 +566,42 @@ export const FocusForgeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           if (session.markedTopicCompleted) {
             await scheduleRevisionForTopic(updatedTopic);
           }
+        }
+      } else if (session.category === 'BHEL Mechanical') {
+        const bTopic = bhelTopics.find((t) => t.id === session.topicId);
+        if (bTopic) {
+          // Do not auto-mark completed unless user explicitly confirmed!
+          const updatedBhel: BhelTopic = {
+            ...bTopic,
+            studyMinutes: bTopic.studyMinutes + session.actualMinutes,
+            lastStudiedAt: session.endedAt,
+            status:
+              session.markedTopicCompleted
+                ? 'completed'
+                : bTopic.status === 'not-started'
+                  ? 'in-progress'
+                  : bTopic.status,
+            confirmedByUser: session.markedTopicCompleted ? true : bTopic.confirmedByUser,
+            completedAt: session.markedTopicCompleted ? session.endedAt : bTopic.completedAt,
+          };
+          await putInStore('bhelTopics', updatedBhel);
+          setBhelTopics((prev) => prev.map((t) => (t.id === bTopic.id ? updatedBhel : t)));
+        }
+      } else if (session.category === 'Non-Tech') {
+        const nt = nonTechTopics.find((n) => n.id === session.topicId || n.id === session.subjectId);
+        if (nt) {
+          const updatedNt: NonTechTopic = {
+            ...nt,
+            studyMinutes: nt.studyMinutes + session.actualMinutes,
+            status:
+              session.markedTopicCompleted
+                ? 'completed'
+                : nt.status === 'not-started'
+                  ? 'in-progress'
+                  : nt.status,
+          };
+          await putInStore('nonTechTopics', updatedNt);
+          setNonTechTopics((prev) => prev.map((n) => (n.id === nt.id ? updatedNt : n)));
         }
       } else {
         const skill = roboticsSkills.find((s) => s.id === session.subjectId);
@@ -789,6 +906,8 @@ export const FocusForgeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         gateSubjects,
         gateTopics,
         roboticsSkills,
+        bhelTopics,
+        nonTechTopics,
         studySessions,
         questions,
         testAttempts,
@@ -819,6 +938,9 @@ export const FocusForgeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         toggleGateSubtopic,
         markTopicStatus,
         updateRoboticsSkill,
+        updateBhelTopic,
+        confirmBhelTopicCompleted,
+        updateNonTechTopic,
         recordStudySession,
         addQuestion,
         importQuestions,

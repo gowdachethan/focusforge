@@ -1,11 +1,13 @@
 import {
   AchievementUnlock,
   ActiveTimerState,
+  BhelTopic,
   DailyReflection,
   FocusForgeBackupPayload,
   GateSubject,
   GateTopic,
   MissedRecoveryEntry,
+  NonTechTopic,
   QuestionItem,
   RevisionItem,
   RoboticsSkill,
@@ -18,11 +20,12 @@ import {
 } from '../types';
 import { INITIAL_GATE_SUBJECTS, INITIAL_GATE_TOPICS } from '../data/gateSyllabus';
 import { INITIAL_ROBOTICS_SKILLS } from '../data/roboticsSkills';
+import { INITIAL_BHEL_TOPICS, INITIAL_NONTECH_TOPICS } from '../data/bhelSyllabus';
 import { INITIAL_QUESTION_BANK } from '../data/questionBankSeed';
 import { buildInitialTimetable, DEFAULT_USER_SETTINGS } from './seedData';
 
 const DB_NAME = 'focusforge_gate_2027_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export const STORE_NAMES = [
   'settings',
@@ -30,6 +33,8 @@ export const STORE_NAMES = [
   'gateSubjects',
   'gateTopics',
   'roboticsSkills',
+  'bhelTopics',
+  'nonTechTopics',
   'studySessions',
   'questions',
   'testAttempts',
@@ -163,6 +168,8 @@ export interface HydratedDatabaseState {
   gateSubjects: GateSubject[];
   gateTopics: GateTopic[];
   roboticsSkills: RoboticsSkill[];
+  bhelTopics: BhelTopic[];
+  nonTechTopics: NonTechTopic[];
   studySessions: StudySessionRecord[];
   questions: QuestionItem[];
   testAttempts: TestAttemptRecord[];
@@ -182,6 +189,8 @@ export async function initializeAndLoadDatabase(): Promise<HydratedDatabaseState
     gateSubjects,
     gateTopics,
     roboticsSkills,
+    bhelTopics,
+    nonTechTopics,
     studySessions,
     questions,
     testAttempts,
@@ -198,6 +207,8 @@ export async function initializeAndLoadDatabase(): Promise<HydratedDatabaseState
     getAllFromStore<GateSubject>('gateSubjects'),
     getAllFromStore<GateTopic>('gateTopics'),
     getAllFromStore<RoboticsSkill>('roboticsSkills'),
+    getAllFromStore<BhelTopic>('bhelTopics'),
+    getAllFromStore<NonTechTopic>('nonTechTopics'),
     getAllFromStore<StudySessionRecord>('studySessions'),
     getAllFromStore<QuestionItem>('questions'),
     getAllFromStore<TestAttemptRecord>('testAttempts'),
@@ -211,15 +222,29 @@ export async function initializeAndLoadDatabase(): Promise<HydratedDatabaseState
   ]);
 
   let finalSettings = settingsArr[0];
+  let upgradedPlanToV2 = false;
   if (!finalSettings) {
     finalSettings = DEFAULT_USER_SETTINGS;
     await putInStore('settings', finalSettings);
+  } else if ((finalSettings.planVersion ?? 1) < 2) {
+    finalSettings = {
+      ...finalSettings,
+      planVersion: 2,
+      bhelAllocationTargetPercent: DEFAULT_USER_SETTINGS.bhelAllocationTargetPercent,
+      gateAllocationTargetPercent: DEFAULT_USER_SETTINGS.gateAllocationTargetPercent,
+      skillsAllocationTargetPercent: DEFAULT_USER_SETTINGS.skillsAllocationTargetPercent,
+      dailyStudyTargetMinutes: DEFAULT_USER_SETTINGS.dailyStudyTargetMinutes,
+      weeklyStudyTargetHours: DEFAULT_USER_SETTINGS.weeklyStudyTargetHours,
+      bhelExamTargetDateIST: DEFAULT_USER_SETTINGS.bhelExamTargetDateIST,
+    };
+    await putInStore('settings', finalSettings);
+    upgradedPlanToV2 = true;
   }
 
   let finalTimetable = timetable;
-  if (finalTimetable.length === 0) {
+  if (finalTimetable.length === 0 || upgradedPlanToV2) {
     finalTimetable = buildInitialTimetable();
-    await putManyInStore('timetable', finalTimetable);
+    await replaceStoreContents('timetable', finalTimetable);
   }
 
   let finalSubjects = gateSubjects;
@@ -240,6 +265,18 @@ export async function initializeAndLoadDatabase(): Promise<HydratedDatabaseState
     await putManyInStore('roboticsSkills', finalSkills);
   }
 
+  let finalBhelTopics = bhelTopics;
+  if (finalBhelTopics.length === 0) {
+    finalBhelTopics = INITIAL_BHEL_TOPICS;
+    await putManyInStore('bhelTopics', finalBhelTopics);
+  }
+
+  let finalNonTechTopics = nonTechTopics;
+  if (finalNonTechTopics.length === 0) {
+    finalNonTechTopics = INITIAL_NONTECH_TOPICS;
+    await putManyInStore('nonTechTopics', finalNonTechTopics);
+  }
+
   let finalQuestions = questions;
   if (finalQuestions.length === 0) {
     finalQuestions = INITIAL_QUESTION_BANK;
@@ -254,6 +291,8 @@ export async function initializeAndLoadDatabase(): Promise<HydratedDatabaseState
     gateSubjects: finalSubjects,
     gateTopics: finalTopics,
     roboticsSkills: finalSkills,
+    bhelTopics: finalBhelTopics,
+    nonTechTopics: finalNonTechTopics,
     studySessions,
     questions: finalQuestions,
     testAttempts,
@@ -279,7 +318,7 @@ export async function exportFullBackup(): Promise<FocusForgeBackupPayload> {
   const state = await initializeAndLoadDatabase();
   return {
     app: 'FOCUSFORGE-GATE-2027',
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: new Date().toISOString(),
     data: {
       settings: state.settings,
@@ -287,6 +326,8 @@ export async function exportFullBackup(): Promise<FocusForgeBackupPayload> {
       gateSubjects: state.gateSubjects,
       gateTopics: state.gateTopics,
       roboticsSkills: state.roboticsSkills,
+      bhelTopics: state.bhelTopics,
+      nonTechTopics: state.nonTechTopics,
       studySessions: state.studySessions,
       questions: state.questions,
       testAttempts: state.testAttempts,
@@ -329,6 +370,8 @@ export async function restoreFullBackup(payload: FocusForgeBackupPayload): Promi
     replaceStoreContents('gateSubjects', data.gateSubjects),
     replaceStoreContents('gateTopics', data.gateTopics),
     replaceStoreContents('roboticsSkills', data.roboticsSkills),
+    replaceStoreContents('bhelTopics', data.bhelTopics ?? INITIAL_BHEL_TOPICS),
+    replaceStoreContents('nonTechTopics', data.nonTechTopics ?? INITIAL_NONTECH_TOPICS),
     replaceStoreContents('studySessions', data.studySessions),
     replaceStoreContents('questions', data.questions),
     replaceStoreContents('testAttempts', data.testAttempts),
@@ -349,6 +392,8 @@ export async function resetAllDataToDefaults(): Promise<void> {
     replaceStoreContents('gateSubjects', INITIAL_GATE_SUBJECTS),
     replaceStoreContents('gateTopics', INITIAL_GATE_TOPICS),
     replaceStoreContents('roboticsSkills', INITIAL_ROBOTICS_SKILLS),
+    replaceStoreContents('bhelTopics', INITIAL_BHEL_TOPICS),
+    replaceStoreContents('nonTechTopics', INITIAL_NONTECH_TOPICS),
     replaceStoreContents('studySessions', []),
     replaceStoreContents('questions', INITIAL_QUESTION_BANK),
     replaceStoreContents('testAttempts', []),

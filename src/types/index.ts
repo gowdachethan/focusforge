@@ -1,5 +1,6 @@
 export type NavSectionId =
   | 'dashboard'
+  | 'bhel-mechanical'
   | 'timetable'
   | 'start-study'
   | 'timer'
@@ -12,7 +13,11 @@ export type NavSectionId =
   | 'analytics'
   | 'settings';
 
-export type StudyCategory = 'GATE' | 'Robotics & AI';
+export type StudyCategory =
+  | 'BHEL Mechanical'
+  | 'GATE'
+  | 'Robotics & AI'
+  | 'Non-Tech';
 
 export type DayOfWeek =
   | 'Monday'
@@ -24,8 +29,10 @@ export type DayOfWeek =
   | 'Sunday';
 
 export type TimetableSlotCategory =
+  | 'BHEL'
   | 'GATE'
   | 'Robotics & AI'
+  | 'Non-Tech'
   | 'Revision'
   | 'Mock Test'
   | 'Break'
@@ -309,18 +316,60 @@ export interface WeeklyReview {
   updatedAt: string;
 }
 
+export type BhelPhaseId =
+  | 'phase-1'
+  | 'phase-2'
+  | 'phase-3'
+  | 'phase-4'
+  | 'phase-5';
+
+export interface BhelTopic {
+  id: string;
+  phaseId: BhelPhaseId;
+  phaseName: string;
+  phaseDateRange: string;
+  subjectArea: string;
+  topicNumber: string;
+  title: string;
+  status: TopicLearningStatus;
+  scoreCorrect?: number;
+  scoreTotal?: number;
+  scoreNote?: string; // e.g., '5/5', '7/8', 'Score unconfirmed', 'Next topic'
+  overlapsGateSection?: string; // e.g., 'Part B2 · B2.1 Mechanics of Materials'
+  isWeakConcept?: boolean;
+  formulaNotes: string;
+  conceptNotes: string;
+  studyMinutes: number;
+  lastStudiedAt?: string;
+  completedAt?: string;
+  confirmedByUser: boolean;
+}
+
+export interface NonTechTopic {
+  id: string;
+  area: 'Reasoning' | 'English' | 'General Knowledge';
+  title: string;
+  status: TopicLearningStatus;
+  practiceCorrect: number;
+  practiceTotal: number;
+  notes: string;
+  studyMinutes: number;
+}
+
 export interface UserSettings {
   id: 'user-settings';
+  planVersion?: number;
   theme: 'dark' | 'light';
   focusModeDefault: boolean;
   soundEnabled: boolean;
   browserNotificationsEnabled: boolean;
   preferredPartBTrack: 'Part B2' | 'Part B1';
   showAllOfficialSections: boolean;
-  gateAllocationTargetPercent: number; // default 75
-  skillsAllocationTargetPercent: number; // default 25
-  dailyStudyTargetMinutes: number; // default 150 (2h 30m Mon-Sat)
-  weeklyStudyTargetHours: number; // default 22
+  gateAllocationTargetPercent: number; // default 25 (parallel GATE)
+  skillsAllocationTargetPercent: number; // default 15 (Non-Tech + Robotics)
+  bhelAllocationTargetPercent?: number; // default 60 (Priority 1 BHEL ET)
+  dailyStudyTargetMinutes: number; // default 170 (Mon-Sat)
+  weeklyStudyTargetHours: number; // default 24
   pomodoroStudyMin: number;
   pomodoroBreakMin: number;
   standardStudyMin: number;
@@ -331,6 +380,7 @@ export interface UserSettings {
   customBreakMin: number;
   spacedRepetitionIntervals: number[]; // [1, 3, 7, 14, 30]
   examTargetDateIST: string; // '2027-02-06'
+  bhelExamTargetDateIST?: string; // '2027-01-27' (adjustable target)
 }
 
 export interface MissedRecoveryEntry {
@@ -357,6 +407,8 @@ export interface FocusForgeBackupPayload {
     gateSubjects: GateSubject[];
     gateTopics: GateTopic[];
     roboticsSkills: RoboticsSkill[];
+    bhelTopics?: BhelTopic[];
+    nonTechTopics?: NonTechTopic[];
     studySessions: StudySessionRecord[];
     questions: QuestionItem[];
     testAttempts: TestAttemptRecord[];

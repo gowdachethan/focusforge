@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarDays,
   Cpu,
+  Factory,
   FileText,
   GraduationCap,
   LayoutDashboard,
@@ -23,6 +24,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 
 export const NAV_ITEMS: { id: NavSectionId; label: string; icon: React.FC<{ className?: string }>; badge?: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'bhel-mechanical', label: 'BHEL ET Mechanical', icon: Factory },
   { id: 'timetable', label: 'My Timetable', icon: CalendarDays },
   { id: 'start-study', label: 'Start Study', icon: Play },
   { id: 'timer', label: 'Study Timer', icon: Timer },
@@ -61,7 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
               FOCUSFORGE
             </h1>
             <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400 mt-1">
-              GATE 2027 · Robotics & AI
+              BHEL ET · GATE 2027 RA
             </p>
           </div>
         </div>

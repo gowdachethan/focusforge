@@ -11,6 +11,7 @@ import {
   Clock,
   Compass,
   Cpu,
+  Factory,
   FileText,
   Flame,
   GraduationCap,
@@ -38,6 +39,7 @@ import {
 import { getDailyMotivation } from '../../data/motivationData';
 import { CircularProgress } from '../common/CircularProgress';
 import { StudyCategory } from '../../types';
+import { generateId } from '../../utils/id';
 
 export const DashboardView: React.FC = () => {
   const {
@@ -47,6 +49,7 @@ export const DashboardView: React.FC = () => {
     gateSubjects,
     gateTopics,
     roboticsSkills,
+    bhelTopics,
     revisions,
     studySessions,
     testAttempts,
@@ -58,6 +61,7 @@ export const DashboardView: React.FC = () => {
     setActiveNav,
     launchStartStudyWith,
     launchTestWith,
+    recordStudySession,
     saveDailyReflection,
     saveMissedRecovery,
     pushToast,
@@ -169,6 +173,37 @@ export const DashboardView: React.FC = () => {
     }
     return recommendations.nextStudy;
   }, [overrideOpen, overrideCat, overrideSubjectId, overrideTopicId, gateSubjects, gateTopics, roboticsSkills, recommendations.nextStudy]);
+
+  const handleLogOfficePrep = async (minutes = 20) => {
+    const nowIso = new Date().toISOString();
+    const target = recommendations.nextStudy;
+    const saved = await recordStudySession({
+      id: generateId('sess'),
+      sessionInstanceId: generateId('office'),
+      category: target.category,
+      subjectId: target.subjectId,
+      subjectName: target.subjectName,
+      topicId: target.topicId,
+      topicName: target.topicName,
+      objective: `Office free-time prep (${minutes}m)`,
+      timerMode: 'custom',
+      plannedMinutes: minutes,
+      actualMinutes: minutes,
+      actualSeconds: minutes * 60,
+      startedAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+      endedAt: nowIso,
+      dateIST: todayIST,
+      completedFull: true,
+      markedTopicCompleted: false,
+    });
+    if (saved) {
+      pushToast(
+        'Office Free-Time Logged',
+        `Credited ${minutes}m to today's target (${target.topicName}). Avoid repeating this tonight!`,
+        'success'
+      );
+    }
+  };
 
   const handleSaveReflection = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -457,30 +492,30 @@ export const DashboardView: React.FC = () => {
         <div className="grid grid-cols-2 gap-2.5">
           {[
             {
+              nav: 'bhel-mechanical' as const,
+              title: 'BHEL ET Mech',
+              sub: `${bhelTopics.filter((t) => t.status === 'completed').length}/${bhelTopics.length} · 4.1 Next`,
+              icon: Factory,
+              color: 'text-amber-500',
+            },
+            {
               nav: 'gate-subjects' as const,
-              title: 'GATE 2027',
+              title: 'GATE 2027 RA',
               sub: `${analytics.completedTopicsCount}/${analytics.totalTopicsCount} topics`,
               icon: GraduationCap,
               color: 'text-blue-500',
-            },
-            {
-              nav: 'robotics-skills' as const,
-              title: 'Robotics & AI',
-              sub: `${analytics.skillsCompletionPercent}% mastery`,
-              icon: Cpu,
-              color: 'text-emerald-500',
             },
             {
               nav: 'revision' as const,
               title: 'Revisions',
               sub: `${dueRevisions.length} due today`,
               icon: RefreshCw,
-              color: 'text-amber-500',
+              color: 'text-emerald-500',
             },
             {
               nav: 'mock-exams' as const,
               title: 'Mock Exam',
-              sub: 'GATE CBT mode',
+              sub: 'BHEL / GATE CBT',
               icon: BookOpen,
               color: 'text-purple-500',
             },
@@ -492,10 +527,10 @@ export const DashboardView: React.FC = () => {
               color: 'text-sky-500',
             },
             {
-              nav: 'analytics' as const,
-              title: 'Analytics',
-              sub: `${analytics.totalTestAttempts} tests`,
-              icon: BarChart3,
+              nav: 'robotics-skills' as const,
+              title: 'Robotics & AI',
+              sub: `${analytics.skillsCompletionPercent}% mastery`,
+              icon: Cpu,
               color: 'text-teal-500',
             },
           ].map((tile) => {
@@ -771,10 +806,17 @@ export const DashboardView: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveNav('gate-subjects')}
+                  onClick={() => setActiveNav('bhel-mechanical')}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 text-xs font-semibold transition"
+                >
+                  BHEL Topic 4.1 Guide
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLogOfficePrep(20)}
                   className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-slate-100 dark:bg-navy-800 hover:bg-slate-200 dark:hover:bg-navy-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition"
                 >
-                  View Syllabus
+                  +20m Office Prep
                 </button>
               </div>
             </div>
@@ -828,22 +870,42 @@ export const DashboardView: React.FC = () => {
                 )}
               </div>
 
-              {(currentSlot?.category === 'GATE' ||
+              {(currentSlot?.category === 'BHEL' ||
+                currentSlot?.category === 'GATE' ||
+                currentSlot?.category === 'Non-Tech' ||
                 currentSlot?.category === 'Robotics & AI' ||
                 currentSlot?.category === 'Revision') && (
                 <button
                   type="button"
                   onClick={() => {
                     const cat: StudyCategory =
-                      currentSlot.category === 'Robotics & AI' ? 'Robotics & AI' : 'GATE';
+                      currentSlot.category === 'BHEL'
+                        ? 'BHEL Mechanical'
+                        : currentSlot.category === 'Non-Tech'
+                          ? 'Non-Tech'
+                          : currentSlot.category === 'Robotics & AI'
+                            ? 'Robotics & AI'
+                            : 'GATE';
                     launchStartStudyWith({
                       category: cat,
                       subjectId:
                         currentSlot.subjectId ??
-                        (cat === 'GATE' ? 'gate-robotics' : 'skill-ros2'),
+                        (cat === 'BHEL Mechanical'
+                          ? 'bhel-phase-1'
+                          : cat === 'Non-Tech'
+                            ? 'nt-reasoning'
+                            : cat === 'GATE'
+                              ? 'gate-robotics'
+                              : 'skill-ros2'),
                       topicId:
                         currentSlot.topicId ??
-                        (cat === 'GATE' ? 'robo-classification-kinematics' : 'ros2-b1'),
+                        (cat === 'BHEL Mechanical'
+                          ? 'bhel-4-1-stress-types'
+                          : cat === 'Non-Tech'
+                            ? 'nt-reasoning'
+                            : cat === 'GATE'
+                              ? 'robo-classification-kinematics'
+                              : 'ros2-b1'),
                       objective: currentSlot.title,
                     });
                   }}

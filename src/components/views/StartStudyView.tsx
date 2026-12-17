@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useFocusForge } from '../../hooks/useFocusForgeStore';
 import { useStudyTimer } from '../../hooks/useStudyTimer';
+import { BHEL_PHASES } from '../../data/bhelSyllabus';
 import { StudyCategory, TimerMode } from '../../types';
 import { CircularProgress } from '../common/CircularProgress';
 import { formatDurationMMSS } from '../../utils/date';
@@ -24,10 +25,14 @@ export const StartStudyView: React.FC = () => {
     gateSubjects,
     gateTopics,
     roboticsSkills,
+    bhelTopics,
+    nonTechTopics,
     studyPreset,
     setStudyPreset,
     markTopicStatus,
     updateRoboticsSkill,
+    confirmBhelTopicCompleted,
+    updateNonTechTopic,
     saveNote,
     pushToast,
     setFocusMode,
@@ -51,13 +56,13 @@ export const StartStudyView: React.FC = () => {
 
   // Launcher form state
   const [category, setCategory] = useState<StudyCategory>(
-    studyPreset?.category ?? 'GATE'
+    studyPreset?.category ?? 'BHEL Mechanical'
   );
   const [subjectId, setSubjectId] = useState<string>(
-    studyPreset?.subjectId ?? 'gate-robotics'
+    studyPreset?.subjectId ?? 'bhel-phase-1'
   );
   const [topicId, setTopicId] = useState<string>(
-    studyPreset?.topicId ?? 'robo-classification-kinematics'
+    studyPreset?.topicId ?? 'bhel-4-1-stress-types'
   );
   const [objective, setObjective] = useState<string>(studyPreset?.objective ?? '');
   const [timerMode, setTimerMode] = useState<TimerMode>('standard');
@@ -103,12 +108,37 @@ export const StartStudyView: React.FC = () => {
   };
 
   const subjectOptions = useMemo(() => {
+    if (category === 'BHEL Mechanical') {
+      return BHEL_PHASES.map((p) => ({ id: `bhel-${p.id}`, name: p.title }));
+    }
+    if (category === 'Non-Tech') {
+      return nonTechTopics.map((n) => ({ id: n.id, name: n.area }));
+    }
     return category === 'GATE'
       ? gateSubjects.map((s) => ({ id: s.id, name: s.name }))
       : roboticsSkills.map((sk) => ({ id: sk.id, name: sk.name }));
-  }, [category, gateSubjects, roboticsSkills]);
+  }, [category, gateSubjects, roboticsSkills, nonTechTopics]);
 
   const topicOptions = useMemo(() => {
+    if (category === 'BHEL Mechanical') {
+      const phaseKey = subjectId.replace(/^bhel-/, '');
+      return bhelTopics
+        .filter((t) => t.phaseId === phaseKey)
+        .map((t) => ({
+          id: t.id,
+          name: `${t.topicNumber} ${t.title}`,
+          badge: t.status === 'completed' ? 'Done' : t.isWeakConcept ? 'Weak' : undefined,
+        }));
+    }
+    if (category === 'Non-Tech') {
+      return nonTechTopics
+        .filter((n) => n.id === subjectId)
+        .map((n) => ({
+          id: n.id,
+          name: n.title,
+          badge: n.status === 'completed' ? 'Done' : undefined,
+        }));
+    }
     if (category === 'GATE') {
       return gateTopics
         .filter((t) => t.subjectId === subjectId)
@@ -126,11 +156,21 @@ export const StartStudyView: React.FC = () => {
         badge: r.completed ? 'Done' : undefined,
       })) ?? []
     );
-  }, [category, subjectId, gateTopics, roboticsSkills]);
+  }, [category, subjectId, gateTopics, roboticsSkills, bhelTopics, nonTechTopics]);
 
   const handleCategoryChange = (nextCat: StudyCategory) => {
     setCategory(nextCat);
-    if (nextCat === 'GATE') {
+    if (nextCat === 'BHEL Mechanical') {
+      setSubjectId('bhel-phase-1');
+      const nextT =
+        bhelTopics.find((t) => t.phaseId === 'phase-1' && t.status !== 'completed') ??
+        bhelTopics[0];
+      setTopicId(nextT?.id ?? 'bhel-4-1-stress-types');
+    } else if (nextCat === 'Non-Tech') {
+      const nt = nonTechTopics[0];
+      setSubjectId(nt?.id ?? 'nt-reasoning');
+      setTopicId(nt?.id ?? 'nt-reasoning');
+    } else if (nextCat === 'GATE') {
       const s = gateSubjects[0];
       setSubjectId(s.id);
       const t = gateTopics.find((gt) => gt.subjectId === s.id);
@@ -144,7 +184,13 @@ export const StartStudyView: React.FC = () => {
 
   const handleSubjectChange = (nextSubjId: string) => {
     setSubjectId(nextSubjId);
-    if (category === 'GATE') {
+    if (category === 'BHEL Mechanical') {
+      const phaseKey = nextSubjId.replace(/^bhel-/, '');
+      const t = bhelTopics.find((bt) => bt.phaseId === phaseKey);
+      setTopicId(t?.id ?? '');
+    } else if (category === 'Non-Tech') {
+      setTopicId(nextSubjId);
+    } else if (category === 'GATE') {
       const t = gateTopics.find((gt) => gt.subjectId === nextSubjId);
       setTopicId(t?.id ?? '');
     } else {
@@ -232,7 +278,12 @@ export const StartStudyView: React.FC = () => {
 
   const handleMarkTopicCompletedInSession = async () => {
     if (!timer) return;
-    if (timer.category === 'GATE') {
+    if (timer.category === 'BHEL Mechanical') {
+      await confirmBhelTopicCompleted(timer.topicId);
+    } else if (timer.category === 'Non-Tech') {
+      await updateNonTechTopic(timer.topicId, { status: 'completed' });
+      pushToast('Non-Tech Completed', `${timer.topicName} marked done!`, 'success');
+    } else if (timer.category === 'GATE') {
       await markTopicStatus(timer.topicId, 'completed');
     } else {
       const sk = roboticsSkills.find((s) => s.id === timer.subjectId);
@@ -493,21 +544,26 @@ export const StartStudyView: React.FC = () => {
           <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
             1. Select Study Category
           </label>
-          <div className="grid grid-cols-2 gap-3">
-            {(['GATE', 'Robotics & AI'] as StudyCategory[]).map((cat) => (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {(
+              [
+                { id: 'BHEL Mechanical', label: 'BHEL ET Mechanical', activeCls: 'bg-amber-600 border-amber-500 text-white shadow-md shadow-amber-600/20' },
+                { id: 'GATE', label: 'GATE 2027 RA', activeCls: 'bg-blue-600 border-blue-500 text-white shadow-md shadow-blue-600/20' },
+                { id: 'Non-Tech', label: 'Reasoning / Eng / GK', activeCls: 'bg-sky-600 border-sky-500 text-white shadow-md shadow-sky-600/20' },
+                { id: 'Robotics & AI', label: 'Robotics & AI Skills', activeCls: 'bg-emerald-600 border-emerald-500 text-white shadow-md shadow-emerald-600/20' },
+              ] as { id: StudyCategory; label: string; activeCls: string }[]
+            ).map((cat) => (
               <button
-                key={cat}
+                key={cat.id}
                 type="button"
-                onClick={() => handleCategoryChange(cat)}
-                className={`py-3 px-4 rounded-xl border text-sm font-bold transition ${
-                  category === cat
-                    ? cat === 'GATE'
-                      ? 'bg-blue-600 border-blue-500 text-white shadow-md shadow-blue-600/20'
-                      : 'bg-emerald-600 border-emerald-500 text-white shadow-md shadow-emerald-600/20'
+                onClick={() => handleCategoryChange(cat.id)}
+                className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition ${
+                  category === cat.id
+                    ? cat.activeCls
                     : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-850 text-slate-700 dark:text-slate-300'
                 }`}
               >
-                {cat === 'GATE' ? 'GATE 2027 RA (75% Core)' : 'Robotics & AI Skills (25% Practical)'}
+                {cat.label}
               </button>
             ))}
           </div>

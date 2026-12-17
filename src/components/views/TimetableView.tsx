@@ -30,9 +30,11 @@ const MON_TO_SAT: DayOfWeek[] = [
 ];
 
 const CATEGORY_STYLES: Record<TimetableSlotCategory, string> = {
+  BHEL: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30',
   GATE: 'bg-blue-500/15 text-blue-600 dark:text-blue-300 border-blue-500/30',
   'Robotics & AI': 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30',
-  Revision: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30',
+  'Non-Tech': 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30',
+  Revision: 'bg-teal-500/15 text-teal-600 dark:text-teal-300 border-teal-500/30',
   'Mock Test': 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30',
   Break: 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30',
   Routine: 'bg-slate-200/70 dark:bg-navy-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700',
@@ -235,8 +237,10 @@ export const TimetableView: React.FC = () => {
             selectedDay === istToday && istMinutes >= startM && istMinutes < endM;
           const durationMin = Math.max(0, endM - startM);
           const isStudy =
+            slot.category === 'BHEL' ||
             slot.category === 'GATE' ||
             slot.category === 'Robotics & AI' ||
+            slot.category === 'Non-Tech' ||
             slot.category === 'Revision' ||
             slot.category === 'Mock Test';
           const assignedSubject =
@@ -291,14 +295,33 @@ export const TimetableView: React.FC = () => {
                     type="button"
                     onClick={() => {
                       const cat: StudyCategory =
-                        slot.category === 'Robotics & AI' ? 'Robotics & AI' : 'GATE';
+                        slot.category === 'BHEL'
+                          ? 'BHEL Mechanical'
+                          : slot.category === 'Non-Tech'
+                            ? 'Non-Tech'
+                            : slot.category === 'Robotics & AI'
+                              ? 'Robotics & AI'
+                              : 'GATE';
                       launchStartStudyWith({
                         category: cat,
                         subjectId:
-                          slot.subjectId ?? (cat === 'GATE' ? 'gate-robotics' : 'skill-ros2'),
+                          slot.subjectId ??
+                          (cat === 'BHEL Mechanical'
+                            ? 'bhel-phase-1'
+                            : cat === 'Non-Tech'
+                              ? 'nt-reasoning'
+                              : cat === 'GATE'
+                                ? 'gate-robotics'
+                                : 'skill-ros2'),
                         topicId:
                           slot.topicId ??
-                          (cat === 'GATE' ? 'robo-classification-kinematics' : 'ros2-b1'),
+                          (cat === 'BHEL Mechanical'
+                            ? 'bhel-4-1-stress-types'
+                            : cat === 'Non-Tech'
+                              ? 'nt-reasoning'
+                              : cat === 'GATE'
+                                ? 'robo-classification-kinematics'
+                                : 'ros2-b1'),
                         objective: slot.title,
                       });
                     }}
@@ -385,7 +408,7 @@ export const TimetableView: React.FC = () => {
                   }
                   className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-850 px-3 py-2 text-xs"
                 >
-                  {(['GATE', 'Robotics & AI', 'Revision', 'Mock Test', 'Break', 'Routine'] as TimetableSlotCategory[]).map(
+                  {(['BHEL', 'GATE', 'Non-Tech', 'Robotics & AI', 'Revision', 'Mock Test', 'Break', 'Routine'] as TimetableSlotCategory[]).map(
                     (c) => (
                       <option key={c} value={c}>
                         {c}

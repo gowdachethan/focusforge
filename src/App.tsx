@@ -7,6 +7,7 @@ import { TopBar } from './components/layout/TopBar';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { BadgeToastContainer } from './components/common/BadgeToast';
 import { DashboardView } from './components/views/DashboardView';
+import { BhelMechanicalView } from './components/views/BhelMechanicalView';
 import { TimetableView } from './components/views/TimetableView';
 import { StartStudyView } from './components/views/StartStudyView';
 import { StudyTimerView } from './components/views/StudyTimerView';
@@ -39,6 +40,8 @@ const FocusForgeShell: React.FC = () => {
     switch (activeNav) {
       case 'dashboard':
         return <DashboardView />;
+      case 'bhel-mechanical':
+        return <BhelMechanicalView />;
       case 'timetable':
         return <TimetableView />;
       case 'start-study':

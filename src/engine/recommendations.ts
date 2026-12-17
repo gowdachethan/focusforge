@@ -1,4 +1,5 @@
 import {
+  BhelTopic,
   GateSubject,
   GateTopic,
   RevisionItem,
@@ -131,11 +132,11 @@ export function computeRealAnalytics(params: {
     if (s.dateIST === todayIST) todaySeconds += sec;
     if (s.dateIST >= weekStartIST && s.dateIST <= todayIST) weeklySeconds += sec;
     if (s.dateIST.startsWith(monthPrefix)) monthlySeconds += sec;
-    if (s.category === 'GATE') gateSeconds += sec;
+    if (s.category === 'GATE' || s.category === 'BHEL Mechanical') gateSeconds += sec;
     else skillsSeconds += sec;
 
     const existing = dayMap.get(s.dateIST) ?? { gateSec: 0, skillSec: 0 };
-    if (s.category === 'GATE') existing.gateSec += sec;
+    if (s.category === 'GATE' || s.category === 'BHEL Mechanical') existing.gateSec += sec;
     else existing.skillSec += sec;
     dayMap.set(s.dateIST, existing);
 
@@ -357,6 +358,7 @@ export function generateSmartRecommendations(params: {
   gateSubjects: GateSubject[];
   gateTopics: GateTopic[];
   roboticsSkills: RoboticsSkill[];
+  bhelTopics?: BhelTopic[];
   revisions: RevisionItem[];
   settings: UserSettings;
   todayIST?: string;
@@ -366,6 +368,7 @@ export function generateSmartRecommendations(params: {
     gateSubjects,
     gateTopics,
     roboticsSkills,
+    bhelTopics = [],
     revisions,
     settings,
     todayIST = getISTDateString(),
@@ -415,6 +418,10 @@ export function generateSmartRecommendations(params: {
 
   let nextStudy: StudyRecommendation['nextStudy'];
 
+  const nextBhelTopic =
+    bhelTopics.find((t) => t.status === 'in-progress') ??
+    bhelTopics.find((t) => t.status === 'not-started');
+
   if (lowAccuracyWeak) {
     nextStudy = {
       category: 'GATE',
@@ -424,6 +431,18 @@ export function generateSmartRecommendations(params: {
       topicName: lowAccuracyWeak.topicTitle,
       reason: `Test accuracy on "${lowAccuracyWeak.topicTitle}" is ${lowAccuracyWeak.accuracyPercent}% (${lowAccuracyWeak.correct}/${lowAccuracyWeak.attempted}). Revisit core concepts and formulas before advancing.`,
       revisitBeforeAdvancing: true,
+    };
+  } else if (nextBhelTopic) {
+    nextStudy = {
+      category: 'BHEL Mechanical',
+      subjectId: `bhel-${nextBhelTopic.phaseId}`,
+      subjectName: `BHEL ET · ${nextBhelTopic.subjectArea}`,
+      topicId: nextBhelTopic.id,
+      topicName: `${nextBhelTopic.topicNumber} ${nextBhelTopic.title}`,
+      reason: nextBhelTopic.overlapsGateSection
+        ? `Priority #1 (BHEL ET Mechanical) + overlaps with ${nextBhelTopic.overlapsGateSection}. Continue sequentially from your Dec 17 progress (18/19, 94.74%).`
+        : `Priority #1 (BHEL ET Mechanical · ${nextBhelTopic.phaseDateRange}). Master fundamentals and numericals before advancing.`,
+      revisitBeforeAdvancing: false,
     };
   } else if (needSkillsFocus && roboticsSkills.length > 0) {
     const nextSkill =
